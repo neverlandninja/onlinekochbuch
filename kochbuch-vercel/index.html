@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kochbuch</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light;--bg:#faf7f2;--card:#fff;--ink:#2b2520;--mute:#7a6f64;--acc:#c2552d;--accink:#fff;--line:#e8e0d5}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#1d1a17;--card:#2a2622;--ink:#f1ebe3;--mute:#a79c90;--acc:#e07a52;--accink:#1d1a17;--line:#3d3730}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#1d1a17;--card:#2a2622;--ink:#f1ebe3;--mute:#a79c90;--acc:#e07a52;--accink:#1d1a17;--line:#3d3730}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Georgia,"Times New Roman",serif}
+button,input,textarea{font:inherit;color:inherit}
+.wrap{max-width:720px;margin:0 auto;padding:16px}
+header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+h1{font-size:26px;margin:0 auto 0 0}
+h2{font-size:22px;margin:4px 0 8px}
+h3{font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--acc);margin:22px 0 8px}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 14px;cursor:pointer}
+.btn.on,.btn.pri{background:var(--acc);color:var(--accink);border-color:var(--acc)}
+.btn.sm{padding:4px 10px;font-size:14px}
+input[type=text],input[type=number],input[type=search],textarea{width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+textarea{min-height:120px;resize:vertical}
+label{display:block;font-size:14px;color:var(--mute);margin:14px 0 4px}
+.letter{font-size:13px;font-weight:bold;color:var(--acc);margin:18px 0 6px;border-bottom:1px solid var(--line)}
+.card{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px;cursor:pointer}
+.mute{color:var(--mute);font-size:14px}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.step{display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px}
+.step b{min-width:28px;text-align:center;font-size:18px}
+.step button{width:36px;height:36px;border:0;border-radius:9px;background:var(--bg);font-size:20px;cursor:pointer}
+ul.ing,ul.shop{list-style:none;padding:0;margin:0}
+ul.ing li,ul.shop li{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+ul.ing .a{min-width:84px;font-weight:bold}
+ol{padding-left:22px}ol li{margin-bottom:10px}
+ul.shop li.done span{text-decoration:line-through;color:var(--mute)}
+ul.shop input{width:20px;height:20px;accent-color:var(--acc)}
+.empty{text-align:center;color:var(--mute);padding:40px 0}
+</style></head>
+<body><div class="wrap">
+<header>
+  <h1>Mein Kochbuch</h1>
+  <button class="btn" data-act="list" id="nL">Rezepte</button>
+  <button class="btn" data-act="shop" id="nS">Einkauf</button>
+  <button class="btn pri" data-act="new">+ Neu</button>
+</header>
+<main id="app"></main>
+<footer id="io" class="row" style="margin-top:28px"><button class="btn sm" data-act="export">Rezepte exportieren</button><button class="btn sm" data-act="import">Rezepte importieren</button><span class="mute" id="ios"></span><input type="file" id="fimp" accept=".json,application/json" hidden></footer>
+</div>
+<script>
+const KEY='kochbuch-v1';
+const UNITS=['g','kg','ml','l','cl','el','tl','stk','prise','bund','dose','pck','becher','zehe','zehen','scheibe','scheiben'];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let S=null;
+try{const r=localStorage.getItem(KEY);if(r)S=JSON.parse(r)}catch(e){}
+if(!S||!Array.isArray(S.recipes)){
+  S={recipes:[{id:'seed1',name:'Spaghetti Bolognese',base:4,
+    ing:[{amount:400,unit:'g',name:'Spaghetti'},{amount:500,unit:'g',name:'Hackfleisch'},{amount:1,unit:'',name:'Zwiebel'},{amount:2,unit:'',name:'Knoblauchzehen'},{amount:800,unit:'g',name:'Dosentomaten'},{amount:2,unit:'EL',name:'Tomatenmark'},{amount:1,unit:'TL',name:'Salz'}],
+    steps:['Zwiebel und Knoblauch fein würfeln und in Öl glasig anbraten.','Hackfleisch zugeben und krümelig braten, Tomatenmark kurz mitrösten.','Tomaten zugeben, salzen und 30 Minuten köcheln lassen.','Spaghetti nach Packungsanleitung kochen und mit der Soße servieren.']}],shop:[]};
+}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+if(!S.done)S.done={};
+S.shop=(S.shop||[]).filter(e=>e.rid);
+if(!Array.isArray(S.mail)||S.mail.length!==4)S.mail=[0,1,2,3].map(()=>({name:'',email:''}));
+if(!Array.isArray(S.msel))S.msel=[false,false,false,false];
+let view='list',cur=null,serv=4,q='',confirmDel=false,editId=null;
+
+function parseNum(t){t=t.replace(',','.');const f={'½':.5,'¼':.25,'¾':.75};if(f[t])return f[t];
+  if(/^\d+\/\d+$/.test(t)){const[a,b]=t.split('/');return a/b}const n=parseFloat(t);return isNaN(n)?null:n}
+function fmt(n){return (Math.round(n*100)/100).toString().replace('.',',')}
+function parseIng(text){
+  return text.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{
+    const p=l.split(/\s+/);let amount=null,unit='';
+    const m=p[0].match(/^(\d+(?:[.,]\d+)?|\d+\/\d+|[½¼¾])([a-zA-Zäöü]*)$/);
+    if(m&&(p.length>1||m[2])){amount=parseNum(m[1]);p.shift();
+      if(m[2])unit=m[2];else if(p.length>1&&UNITS.includes(p[0].toLowerCase().replace('.','')))unit=p.shift()}
+    return{amount,unit,name:p.join(' ')||l}});
+}
+const ingText=i=>[i.amount!=null?fmt(i.amount):'',i.unit,i.name].filter(Boolean).join(' ');
+const scaled=(i,r,n)=>i.amount==null?null:i.amount*n/r.base;
+const amt=(a,u)=>a==null?'':fmt(a)+(u?' '+u:'');
+const rec=id=>S.recipes.find(r=>r.id===id);
+
+function render(){
+  document.getElementById('nL').classList.toggle('on',view==='list');
+  document.getElementById('nS').classList.toggle('on',view==='shop');
+  const nItems=shopItems().length;document.getElementById('nS').textContent='Einkauf'+(nItems?' ('+nItems+')':'');
+  const a=document.getElementById('app');
+  a.innerHTML=view==='list'?vList():view==='detail'?vDetail():view==='form'?vForm():vShop();
+  showAi();
+  document.getElementById('io').style.display=view==='list'?'flex':'none';
+}
+function vList(){
+  const ql=q.trim().toLowerCase(),dm=ql&&S.recipes.some(r=>(r.diet||'').toLowerCase().includes(ql));
+  const rs=S.recipes.filter(r=>dm?(r.diet||'').toLowerCase().includes(ql):r.name.toLowerCase().includes(ql))
+    .sort((x,y)=>x.name.localeCompare(y.name,'de',{sensitivity:'base'}));
+  let h='<input type="search" id="q" placeholder="Rezept oder Ernährungsform suchen …" value="'+esc(q)+'">'+(SHARED?'<p class="mute" style="margin:8px 0 0">Gemeinsame Sammlung</p>':'');
+  if(!rs.length)return h+'<div class="empty">'+(S.recipes.length?'Nichts gefunden.':'Noch keine Rezepte. Lege mit „+ Neu“ dein erstes an.')+'</div>';
+  let last='';
+  rs.forEach(r=>{const L=r.name.trim()[0].toUpperCase();
+    if(L!==last){h+='<div class="letter">'+esc(L)+'</div>';last=L}
+    h+='<button class="card" data-act="open" data-id="'+r.id+'"><b>'+esc(r.name)+'</b><span class="mute">'+r.ing.length+' Zutaten · '+r.base+' Port.'+(r.diet?' · '+esc(r.diet):'')+'</span></button>'});
+  return h;
+}
+function vDetail(){
+  const r=rec(cur);if(!r){view='list';return vList()}
+  let h='<button class="btn sm" data-act="list">← Zurück</button><h2>'+esc(r.name)+'</h2>';
+  h+='<div class="row" style="justify-content:space-between;align-items:flex-start"><div class="row"><span class="mute">Personen / Portionen:</span><div class="step"><button data-act="dec">−</button><b>'+serv+'</b><button data-act="inc">+</button></div></div>'+infoBox(r)+'</div>';
+  h+='<h3>Zutaten</h3><ul class="ing">';
+  r.ing.forEach(i=>{const s=scaled(i,r,serv);h+='<li><span class="a">'+esc(amt(s,i.unit))+'</span><span>'+esc(i.name)+'</span></li>'});
+  h+='</ul><p><button class="btn pri" data-act="toshop">Auf die Einkaufsliste</button></p>';
+  h+='<h3>Zubereitung</h3><ol>'+r.steps.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ol>';
+  h+='<div class="row" style="margin-top:16px">'+(r.src?'<a href="'+esc(r.src)+'" target="_blank" rel="noopener" style="color:var(--acc)">Quelle öffnen</a>':'')+'<button class="btn pri" data-act="mail">Email</button></div>'+(mailOpen?mailPanel(r):'');
+  h+='<div class="row" style="margin-top:24px"><button class="btn sm" data-act="edit">Bearbeiten</button><button class="btn sm" data-act="del">'+(confirmDel?'Wirklich löschen?':'Löschen')+'</button></div>';
+  return h;
+}
+function vForm(){
+  const r=editId?rec(editId):null;
+  const nu=(r&&r.nutri)||{};
+  const ai=r?'':'<div id="ai" style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:8px 0"><b>Rezeptseite kopieren und hier einfügen</b><div style="height:8px"></div><textarea id="ft" placeholder="Rezepttext hier einfügen …"></textarea><p class="row"><button class="btn pri" data-act="ai" id="aib" hidden>Mit KI auswerten</button><button class="btn pri" data-act="mparse">Email auswerten</button><span class="mute" id="ais"></span></p></div>';
+  return '<h2>'+(r?'Rezept bearbeiten':'Neues Rezept')+'</h2>'+ai+
+  '<label>Name</label><input type="text" id="fn" value="'+esc(r?r.name:'')+'">'+
+  '<label>Für wie viele Personen ist das Rezept?</label><input type="number" id="fb" min="1" value="'+(r?r.base:4)+'">'+
+  '<label>Ernährungsform</label><input type="text" id="fd" list="dl" placeholder="z. B. Vegetarisch" value="'+esc(r&&r.diet||'')+'"><datalist id="dl"><option value="Mit Fleisch"><option value="Mit Fisch"><option value="Vegetarisch"><option value="Vegan"><option value="Glutenfrei"><option value="Laktosefrei"></datalist>'+
+  '<div class="row" style="align-items:flex-start">'+fld('fp','Zubereitungszeit (Min.)',r&&r.tPrep)+fld('fz','Gesamtzeit (Min.)',r&&r.tTotal)+'</div>'+
+  '<h3>Nährwerte pro Person</h3><div class="row" style="align-items:flex-start">'+fld('nk','Kalorien (kcal)',nu.kcal)+fld('np','Eiweiß (g)',nu.protein)+fld('nc','Kohlenhydrate (g)',nu.carbs)+fld('nf','Fett (g)',nu.fat)+'</div>'+
+  '<label>Zutaten (eine pro Zeile, z. B. „200 g Mehl“)</label><textarea id="fi" placeholder="200 g Mehl&#10;2 Eier&#10;1 Prise Salz">'+esc(r?r.ing.map(ingText).join('\n'):'')+'</textarea>'+
+  '<label>Kochanleitung (ein Schritt pro Zeile)</label><textarea id="fs">'+esc(r?r.steps.join('\n'):'')+'</textarea>'+
+  '<label>Quelle (Link, optional)</label><input type="text" id="fu" placeholder="https://…" value="'+esc(r&&r.src?r.src:'')+'">'+
+  '<p class="row"><button class="btn pri" data-act="save">Speichern</button><button class="btn" data-act="'+(r?'open':'list')+'" data-id="'+(r?r.id:'')+'">Abbrechen</button></p><p class="mute" id="err"></p>';
+}
+function vShop(){
+  if(!S.shop.length)return '<div class="empty">Die Einkaufsliste ist leer.<br>Öffne ein Rezept, stelle die Personenzahl ein und füge die Zutaten hinzu.</div>';
+  const items=shopItems().sort((x,y)=>!!S.done[x.k]-!!S.done[y.k]||x.name.localeCompare(y.name,'de'));
+  let h='<h2>Einkaufsliste</h2><h3>Rezepte und Personen</h3>';
+  S.shop.forEach((e,i)=>{const r=rec(e.rid);if(!r)return;
+    h+='<div class="row" style="justify-content:space-between;margin-bottom:8px"><span>'+esc(r.name)+'</span><span class="row"><div class="step"><button data-act="sdec" data-i="'+i+'">−</button><b>'+e.n+'</b><button data-act="sinc" data-i="'+i+'">+</button></div><button class="btn sm" data-act="srm" data-i="'+i+'">Entfernen</button></span></div>'});
+  h+='<h3>Zum Einkaufen</h3><ul class="shop">'+items.map(s=>
+    '<li class="'+(S.done[s.k]?'done':'')+'"><input type="checkbox" data-act="tick" data-k="'+esc(s.k)+'"'+(S.done[s.k]?' checked':'')+'><span>'+esc((amt(s.amount,s.unit)+' '+s.name).trim())+'</span></li>').join('')+
+    '</ul><p class="row"><button class="btn sm" data-act="clrdone">Haken zurücksetzen</button><button class="btn sm" data-act="clrall">Alles leeren</button></p>';
+  return h;
+}
+function shopItems(){
+  const m=new Map();
+  S.shop.forEach(e=>{const r=rec(e.rid);if(!r)return;
+    r.ing.forEach(i=>{const a=scaled(i,r,e.n),k=i.name.toLowerCase()+'|'+i.unit.toLowerCase(),x=m.get(k);
+      if(x){if(a!=null)x.amount=(x.amount||0)+a}else m.set(k,{k,name:i.name,unit:i.unit,amount:a})})});
+  return [...m.values()];
+}
+function toShop(){
+  const ex=S.shop.find(e=>e.rid===cur);
+  if(ex)ex.n=serv;else S.shop.push({rid:cur,n:serv});
+  save();view='shop';render();
+}
+let SAMPLE=null;
+try{claude.use('sample').then(s=>{SAMPLE=s;showAi()}).catch(()=>{})}catch(e){}
+function showAi(){const b=document.getElementById('aib');if(b&&SAMPLE)b.hidden=false}
+async function runAi(){
+  const txt=document.getElementById('ft').value.trim(),st=document.getElementById('ais'),btn=document.getElementById('aib');
+  if(txt.length<30){st.textContent='Bitte zuerst den Rezepttext einfügen.';return}
+  btn.disabled=true;st.textContent='KI liest das Rezept …';
+  const prompt='Werte den folgenden Rezepttext aus, der von einer Webseite kopiert wurde. Antworte NUR mit einem JSON-Objekt, ohne Markdown und ohne Erklärung, mit den Feldern: name (Name des Gerichts), persons (Zahl der Portionen oder Personen, ohne Angabe 4), ingredients (Liste von Strings, jede Zutat im Format Menge Einheit Name, z. B. 200 g Mehl, 2 Eier, 1 Prise Salz; Zahl zuerst, Dezimalzahlen mit Punkt, keine Brüche, Zutat ohne Menge nur mit Namen), steps (Liste von Strings, jeder Zubereitungsschritt so ausführlich wie möglich mit allen Zeiten, Temperaturen, Mengenhinweisen und Tipps aus dem Text). Weitere Felder: diet (Ernährungsform als kurzer Text, z. B. Vegan, Vegetarisch, Mit Fisch, Mit Fleisch; aus den Zutaten ableiten), prepMinutes (aktive Zubereitungszeit in Minuten als Zahl oder null), totalMinutes (Gesamtzeit in Minuten als Zahl oder null), nutrition (Objekt mit kcal, protein, carbs, fat pro Person als Zahlen, jeweils null wenn nicht im Text angegeben). Verwende nur Angaben aus dem Text und erfinde nichts, außer der Ernährungsform. Werbung, Kommentare und Navigation ignorieren. Text: '+txt.slice(0,60000);
+  try{
+    const d=await SAMPLE.json(prompt);
+    if(!d||!Array.isArray(d.ingredients)||!Array.isArray(d.steps))throw{code:'bad'};
+    document.getElementById('fn').value=String(d.name||'');
+    document.getElementById('fb').value=Math.max(1,Math.round(+d.persons)||4);
+    document.getElementById('fi').value=d.ingredients.map(String).join('\n');
+    document.getElementById('fs').value=d.steps.map(String).join('\n');
+    const sv=(id,v)=>{document.getElementById(id).value=(v==null||isNaN(+v))?'':+v};
+    document.getElementById('fd').value=String(d.diet||'');
+    const nn=d.nutrition||{};sv('fp',d.prepMinutes);sv('fz',d.totalMinutes);sv('nk',nn.kcal);sv('np',nn.protein);sv('nc',nn.carbs);sv('nf',nn.fat);
+    st.textContent='Fertig. Bitte prüfen und speichern.';
+  }catch(e){st.textContent=e&&e.code==='not_granted'?'Zugriff auf Claude wurde nicht erlaubt.':e&&e.code==='rate_limited'?'Zu viele Anfragen, bitte kurz warten.':'Das Rezept konnte nicht ausgewertet werden.'}
+  btn.disabled=false;
+}
+const nv=v=>v==null?'':v;
+const fld=(id,l,v)=>'<div style="flex:1;min-width:130px"><label>'+l+'</label><input type="number" id="'+id+'" min="0" step="any" value="'+nv(v)+'"></div>';
+const num=id=>{const v=parseFloat(document.getElementById(id).value.replace(',','.'));return isNaN(v)||v<0?null:v};
+function mins(m){const h=Math.floor(m/60),x=Math.round(m%60);return (h?h+' Std. ':'')+(x?x+' Min.':'')||'0 Min.'}
+function infoBox(r){
+  const n=r.nutri||{},L=[];
+  const add=(k,v)=>L.push('<div><span class="mute">'+k+':</span> <b>'+esc(v)+'</b></div>');
+  if(r.diet)add('Ernährungsform',r.diet);
+  if(r.tPrep!=null)add('Zubereitung',mins(r.tPrep));
+  if(r.tTotal!=null)add('Gesamtzeit',mins(r.tTotal));
+  const nl=[];
+  if(n.kcal!=null)nl.push(['Kalorien',fmt(n.kcal)+' kcal']);
+  if(n.protein!=null)nl.push(['Eiweiß',fmt(n.protein)+' g']);
+  if(n.carbs!=null)nl.push(['Kohlenhydrate',fmt(n.carbs)+' g']);
+  if(n.fat!=null)nl.push(['Fett',fmt(n.fat)+' g']);
+  if(nl.length){L.push('<div class="mute" style="margin-top:6px">Nährwerte pro Person</div>');nl.forEach(x=>add(x[0],x[1]))}
+  return L.length?'<div style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:14px;margin-left:auto">'+L.join('')+'</div>':'';
+}
+async function saveForm(){
+  const name=document.getElementById('fn').value.trim(),base=Math.max(1,parseInt(document.getElementById('fb').value)||1);
+  const ing=parseIng(document.getElementById('fi').value),steps=document.getElementById('fs').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  const su=document.getElementById('fu').value.trim(),src=su.startsWith('https://')?su:'';
+  const x={diet:document.getElementById('fd').value.trim(),tPrep:num('fp'),tTotal:num('fz'),nutri:{kcal:num('nk'),protein:num('np'),carbs:num('nc'),fat:num('nf')}};
+  if(!name||!ing.length){document.getElementById('err').textContent='Bitte Name und mindestens eine Zutat angeben.';return}
+  const r=editId?{...rec(editId),id:editId,name,base,ing,steps,src,...x}:{id:'r'+Date.now(),name,base,ing,steps,src,...x};
+  try{await putRecipe(r)}catch(e){document.getElementById('err').textContent=e&&e.code==='invalid_argument'?'Du hast keine Schreibrechte für die gemeinsame Sammlung.':'Speichern ist fehlgeschlagen. Bitte später erneut versuchen.';return}
+  const ix=S.recipes.findIndex(z=>z.id===r.id);if(ix>=0)S.recipes[ix]=r;else S.recipes.push(r);cur=r.id;
+  save();serv=r.base;view='detail';render();
+}
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-act]');if(!t)return;
+  const a=t.dataset.act;
+  if(a==='list'){view='list';confirmDel=false}
+  else if(a==='shop')view='shop';
+  else if(a==='new'){editId=null;view='form'}
+  else if(a==='open'){cur=t.dataset.id;serv=rec(cur).base;confirmDel=false;mailOpen=false;mailEdit=false;view='detail'}
+  else if(a==='inc')serv=Math.min(99,serv+1);
+  else if(a==='dec')serv=Math.max(1,serv-1);
+  else if(a==='toshop')return toShop();
+  else if(a==='edit'){editId=cur;view='form'}
+  else if(a==='del'){if(!confirmDel){confirmDel=true}else{const gone=rec(cur);delRecipe(cur).catch(()=>{if(gone&&!rec(gone.id)){S.recipes.push(gone);render()}});S.recipes=S.recipes.filter(r=>r.id!==cur);S.shop=S.shop.filter(e=>e.rid!==cur);save();confirmDel=false;view='list'}}
+  else if(a==='save')return saveForm();
+  else if(a==='ai')return runAi();
+  else if(a==='mparse')return parseMail();
+  else if(a==='export')return exportRecipes();
+  else if(a==='import')return document.getElementById('fimp').click();
+  else if(a==='mail'){mailOpen=!mailOpen;mailEdit=false}
+  else if(a==='medit')mailEdit=true;
+  else if(a==='mdone'){mailEdit=false;save()}
+  else if(a==='msel'){S.msel[+t.dataset.i]=t.checked;save()}
+  else if(a==='mcopy')return copyRecipe();
+  else if(a==='tick'){S.done[t.dataset.k]=t.checked;save()}
+  else if(a==='sinc'){const e=S.shop[+t.dataset.i];e.n=Math.min(99,e.n+1);save()}
+  else if(a==='sdec'){const e=S.shop[+t.dataset.i];e.n=Math.max(1,e.n-1);save()}
+  else if(a==='srm'){S.shop.splice(+t.dataset.i,1);save()}
+  else if(a==='clrdone'){S.done={};save()}
+  else if(a==='clrall'){S.shop=[];S.done={};save()}
+  render();
+});
+document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;const p=e.target.selectionStart;render();const n=document.getElementById('q');n.focus();n.setSelectionRange(p,p)}});
+async function exportRecipes(){
+  const st=document.getElementById('ios');
+  const data=JSON.stringify({kochbuch:1,recipes:S.recipes.map(r=>JSON.parse(JSON.stringify(r)))},null,2);
+  const fn='kochbuch-'+new Date().toISOString().slice(0,10)+'.json';
+  let dl=null;try{dl=await claude.use('downloads')}catch(e){}
+  try{
+    if(dl){await dl.save({filename:fn,data});st.textContent='Export gespeichert.'}
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=fn;document.body.appendChild(a);a.click();a.remove();st.textContent='Export erstellt.'}
+  }catch(e){st.textContent=e&&e.code==='declined'?'Export abgebrochen.':'Export war nicht möglich.'}
+}
+async function importRecipes(file){
+  const st=document.getElementById('ios'),nn=v=>v==null||isNaN(+v)?null:+v;
+  let n=0;
+  try{
+    const j=JSON.parse(await file.text()),list=Array.isArray(j)?j:(j&&j.recipes);
+    if(!Array.isArray(list))throw new Error('format');
+    st.textContent='Importiere …';
+    for(const r of list){
+      if(!r||!r.name||!Array.isArray(r.ing))continue;
+      const o=r.nutri||{};
+      const rr={id:typeof r.id==='string'&&/^[A-Za-z0-9_.~:@+-]{1,100}$/.test(r.id)?r.id:'r'+Date.now()+n,name:String(r.name),base:Math.max(1,parseInt(r.base)||4),
+        ing:r.ing.map(i=>({amount:nn(i&&i.amount),unit:String(i&&i.unit||''),name:String(i&&i.name||'')})).filter(i=>i.name),
+        steps:(Array.isArray(r.steps)?r.steps:[]).map(String),src:typeof r.src==='string'&&r.src.startsWith('https://')?r.src:'',
+        diet:String(r.diet||''),tPrep:nn(r.tPrep),tTotal:nn(r.tTotal),nutri:{kcal:nn(o.kcal),protein:nn(o.protein),carbs:nn(o.carbs),fat:nn(o.fat)}};
+      if(!rr.ing.length)continue;
+      await putRecipe(rr);
+      const ix=S.recipes.findIndex(z=>z.id===rr.id);if(ix>=0)S.recipes[ix]=rr;else S.recipes.push(rr);
+      n++;
+    }
+    save();render();
+    st.textContent=n+' Rezept'+(n===1?'':'e')+' importiert.';
+  }catch(e){
+    if(n){save();render()}
+    st.textContent=e&&e.code==='invalid_argument'?'Keine Schreibrechte für die gemeinsame Sammlung.':'Import fehlgeschlagen. Ist es eine Kochbuch-Datei (.json)?';
+  }
+}
+document.addEventListener('change',e=>{if(e.target.id==='fimp'&&e.target.files[0]){importRecipes(e.target.files[0]);e.target.value=''}});
+function parseMail(){
+  const st=document.getElementById('ais'),raw=document.getElementById('ft').value;
+  const L=raw.split(/\r?\n/).map(l=>l.replace(/^[>\s]+/,'').trim());
+  const o={name:'',persons:'',diet:'',prep:'',total:'',kcal:'',protein:'',carbs:'',fat:'',src:'',ing:[],steps:[]};
+  const toMin=s=>{const h=/(\d+)\s*Std/i.exec(s),m=/(\d+)\s*Min/i.exec(s);if(h||m)return (h?+h[1]*60:0)+(m?+m[1]:0);const n=parseFloat(s.replace(',','.'));return isNaN(n)?'':n};
+  const nv=(s,re)=>{const m=re.exec(s);return m?m[1].replace(',','.'):''};
+  let sec='',m;
+  for(const l of L){
+    if(!l)continue;
+    if(!o.name&&!/^(Zutaten|Zubereitung):?$/i.test(l)){o.name=l;continue}
+    if(/^Zutaten:?$/i.test(l)){sec='ing';continue}
+    if(/^Zubereitung:?$/i.test(l)){sec='steps';continue}
+    if(m=/^Quelle:\s*(https:\/\/\S+)/i.exec(l)){o.src=m[1];sec='';continue}
+    if(!sec){
+      if(m=/^F(?:ü|ue|u)r\s+(\d+)\s*Person/i.exec(l)){o.persons=m[1];continue}
+      if(m=/^Ern(?:ä|ae|a)hrungsform:\s*(.+)$/i.exec(l)){o.diet=m[1];continue}
+      if(m=/^Gesamtzeit:\s*(.+)$/i.exec(l)){o.total=toMin(m[1]);continue}
+      if(m=/^Zubereitung:\s*(\S.*)$/i.exec(l)){o.prep=toMin(m[1]);continue}
+      if(m=/^N(?:ä|ae|a)hrwerte[^:]*:\s*(.+)$/i.exec(l)){o.kcal=nv(m[1],/([\d.,]+)\s*kcal/i);o.protein=nv(m[1],/Eiwei(?:ß|ss)\s*([\d.,]+)/i);o.carbs=nv(m[1],/Kohlenhydrate\s*([\d.,]+)/i);o.fat=nv(m[1],/Fett\s*([\d.,]+)/i);continue}
+    }
+    if(sec==='ing')o.ing.push(l.replace(/^[-•*–]\s*/,''));
+    else if(sec==='steps')o.steps.push(l.replace(/^\d+[.)]\s*/,''));
+  }
+  if(!o.name||(!o.ing.length&&!o.steps.length)){st.textContent='Das ist kein Rezepttext aus einer Rezept-E-Mail. Bitte den ganzen Mailtext einfügen.';return}
+  const set=(id,v)=>{document.getElementById(id).value=v};
+  set('fn',o.name);set('fb',o.persons||4);set('fi',o.ing.join('\n'));set('fs',o.steps.join('\n'));
+  set('fd',o.diet);set('fp',o.prep);set('fz',o.total);set('nk',o.kcal);set('np',o.protein);set('nc',o.carbs);set('nf',o.fat);
+  if(o.src)set('fu',o.src);
+  st.textContent='Fertig. Bitte prüfen und speichern.';
+}
+let mailOpen=false,mailEdit=false;
+const EMAIL=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+function recipeText(r){
+  const L=[r.name,'','Für '+serv+' Personen'];
+  if(r.diet)L.push('Ernährungsform: '+r.diet);
+  if(r.tPrep!=null)L.push('Zubereitung: '+mins(r.tPrep));
+  if(r.tTotal!=null)L.push('Gesamtzeit: '+mins(r.tTotal));
+  const n=r.nutri||{},nl=[];
+  if(n.kcal!=null)nl.push(fmt(n.kcal)+' kcal');
+  if(n.protein!=null)nl.push('Eiweiß '+fmt(n.protein)+' g');
+  if(n.carbs!=null)nl.push('Kohlenhydrate '+fmt(n.carbs)+' g');
+  if(n.fat!=null)nl.push('Fett '+fmt(n.fat)+' g');
+  if(nl.length)L.push('Nährwerte pro Person: '+nl.join(', '));
+  L.push('','Zutaten:');
+  r.ing.forEach(i=>L.push('- '+(amt(scaled(i,r,serv),i.unit)+' '+i.name).trim()));
+  L.push('','Zubereitung:');
+  r.steps.forEach((s,k)=>L.push((k+1)+'. '+s));
+  if(r.src)L.push('','Quelle: '+r.src);
+  return L.join('\n');
+}
+function mailPanel(r){
+  const M=S.mail,sel=S.msel;
+  let h='<div style="background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:12px"><b>Rezept per E-Mail senden</b>';
+  if(mailEdit){
+    h+='<p class="mute" style="margin:6px 0 10px">Bis zu 4 Adressen. Sie werden nur auf diesem Gerät gespeichert.</p>';
+    M.forEach((m,i)=>{h+='<div class="row" style="margin-bottom:8px"><input type="text" id="mn'+i+'" placeholder="Name" value="'+esc(m.name)+'" style="flex:1;min-width:110px"><input type="text" id="me'+i+'" placeholder="E-Mail-Adresse" value="'+esc(m.email)+'" style="flex:2;min-width:160px"></div>'});
+    h+='<button class="btn pri sm" data-act="mdone">Fertig</button>';
+  }else{
+    const to=[];let any=false;
+    h+='<div style="margin-top:8px">';
+    M.forEach((m,i)=>{if(!EMAIL.test(m.email))return;any=true;
+      h+='<label style="display:flex;gap:10px;align-items:center;margin:6px 0;color:var(--ink);font-size:16px"><input type="checkbox" data-act="msel" data-i="'+i+'"'+(sel[i]?' checked':'')+' style="width:20px;height:20px;accent-color:var(--acc)"><span>'+esc(m.name||m.email)+(m.name?' <span class="mute">'+esc(m.email)+'</span>':'')+'</span></label>';
+      if(sel[i])to.push(m.email)});
+    h+='</div>';
+    if(!any)h+='<p class="mute">Noch keine Adressen hinterlegt. Tippe auf „Adressen bearbeiten“.</p>';
+    const href='mailto:'+to.join(',')+'?subject='+encodeURIComponent(r.name)+'&body='+encodeURIComponent(recipeText(r).replace(/\n/g,'\r\n'));
+    const sub=encodeURIComponent(r.name),bod=encodeURIComponent(recipeText(r).replace(/\n/g,'\r\n')),tos=encodeURIComponent(to.join(','));
+    const gm='https://mail.google.com/mail/?view=cm&fs=1&to='+tos+'&su='+sub+'&body='+bod;
+    const ol='https://outlook.live.com/mail/0/deeplink/compose?to='+tos+'&subject='+sub+'&body='+bod;
+    h+='<div class="row" style="margin-top:10px"><a class="btn pri" href="'+esc(gm)+'" target="_blank" rel="noopener" style="text-decoration:none">In Gmail öffnen</a><a class="btn" href="'+esc(ol)+'" target="_blank" rel="noopener" style="text-decoration:none">In Outlook öffnen</a><a class="btn" href="'+esc(href)+'" target="_blank" rel="noopener" style="text-decoration:none">Standard-Mail-App</a><button class="btn" data-act="mcopy">Rezepttext kopieren</button><button class="btn sm" data-act="medit">Adressen bearbeiten</button><span class="mute" id="mcs"></span></div>';
+  }
+  return h+'</div>';
+}
+async function copyRecipe(){
+  const t=recipeText(rec(cur)),st=document.getElementById('mcs');
+  let ok=false;
+  try{await navigator.clipboard.writeText(t);ok=true}catch(e){}
+  if(!ok){try{const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();ok=document.execCommand('copy');a.remove()}catch(e){}}
+  if(st)st.textContent=ok?'Kopiert.':'Kopieren war nicht möglich.';
+}
+document.addEventListener('input',e=>{
+  if(/^m[ne]\d$/.test(e.target.id)){const i=+e.target.id[2];S.mail[i][e.target.id[1]==='n'?'name':'email']=e.target.value.trim();save()}
+});
+const LOCAL=S.recipes.slice();
+let DBC=null,SHARED=false;
+const clean=r=>JSON.parse(JSON.stringify(r));
+async function putRecipe(r){if(DBC)await DBC.doc(r.id).set(clean(r))}
+async function delRecipe(id){if(DBC)await DBC.doc(id).delete()}
+(async()=>{
+  try{
+    const db=await claude.use('db');if(!db)return;
+    const col=db.collection('recipes');DBC=col;
+    col.onSnapshot(snap=>{SHARED=true;S.recipes=snap.docs.map(d=>({...d.data(),id:d.id}));save();if(view!=='form')render()},()=>{});
+    if(!S.migrated){
+      const snap=await col.get(),have=new Set(snap.docs.map(d=>d.id));
+      for(const r of LOCAL){if(r.id==='seed1'||have.has(r.id))continue;await col.doc(r.id).set(clean(r))}
+      S.migrated=true;save();
+    }
+  }catch(e){}
+})();
+render();
+</script></body></html>
